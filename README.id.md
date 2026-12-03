@@ -1,5 +1,7 @@
 ![BroadTek: perilaku Broadcom pada controller Bluetooth Realtek](docs/upstream/banner.png)
 
+[English](README.md) | **Bahasa Indonesia**
+
 <p align="center">
   <img alt="macOS Sequoia 15" src="https://img.shields.io/badge/macOS-Sequoia%2015.8-0B0D12?logo=apple&logoColor=white">
   <img alt="Bluetooth LE" src="https://img.shields.io/badge/Bluetooth-LE%20HCI-1F6FEB?logo=bluetooth&logoColor=white">
