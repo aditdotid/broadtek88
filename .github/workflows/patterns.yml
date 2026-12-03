@@ -1,0 +1,58 @@
+name: patterns
+
+# Cuts the bluetoothd patch set from the runner's own macOS install, so a
+# kext with a verified Sequoia set can be built without asking a tester for
+# the binary first. The runner has to be Intel: the patterns are x86_64 code.
+#
+# The set is named after the runner's build; a tester should still re-run
+# tools/btd_sites.py against their own binary (tools/dump-macos-bluetoothd.sh)
+# and compare the digest, because a set is only guaranteed for the build it
+# came from.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  cut:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: What this runner is
+        run: |
+          sw_vers
+          uname -m
+          ls -l /usr/sbin/bluetoothd
+          shasum -a 256 /usr/sbin/bluetoothd
+
+      - name: Thin to x86_64
+        run: |
+          lipo -thin x86_64 /usr/sbin/bluetoothd -output /tmp/bluetoothd.x86_64
+          file /tmp/bluetoothd.x86_64
+
+      - name: Find the sites
+        run: |
+          python3 tools/btd_sites.py /tmp/bluetoothd.x86_64 \
+            --os "Sequoia $(sw_vers -productVersion)" \
+            --build "$(sw_vers -buildVersion)" --check-only
+
+      - name: Cut the set
+        run: |
+          python3 tools/btd_sites.py /tmp/bluetoothd.x86_64 \
+            --os "Sequoia $(sw_vers -productVersion)" \
+            --build "$(sw_vers -buildVersion)" \
+            -o src/plugin/btd_patterns_sequoia.hpp
+          cat src/plugin/btd_patterns_sequoia.hpp
+
+      - name: Build the kext with it
+        run: |
+          make kext
+          make release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BroadTek-kext-with-sequoia-patterns
+          path: |
+            src/plugin/btd_patterns_sequoia.hpp
+            build/out/BroadTek-*.zip
+          if-no-files-found: error
