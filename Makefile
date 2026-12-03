@@ -22,8 +22,8 @@ MINOS := -mmacosx-version-min=13.0
 CC    := xcrun clang
 CXX   := xcrun clang++
 
-CORE_SRCS := $(CORE)/bt_aes.c $(CORE)/bt_hci.c $(CORE)/bt_smp.c
-CORE_HDRS := $(CORE)/bt_core.h
+CORE_SRCS := $(CORE)/bt_aes.c $(CORE)/bt_hci.c $(CORE)/bt_smp.c $(CORE)/bt_page.c
+CORE_HDRS := $(CORE)/bt_core.h $(CORE)/bt_page.h
 
 # Which build is actually running is not a rhetorical question: a kext copied
 # from the wrong repository, or not copied at all, looks exactly like one whose
@@ -145,6 +145,7 @@ test: $(OUT)/hosttest
 	@$(OUT)/hosttest
 	@python3 tests/configure_test.py
 	@python3 tests/test_btd_sites.py
+	@python3 tests/test_generated_patterns.py
 
 # Cut patterns for the bluetoothd of the macOS build being targeted. Run it on
 # that macOS, against its own /usr/sbin/bluetoothd:

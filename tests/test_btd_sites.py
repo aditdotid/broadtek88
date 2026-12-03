@@ -60,10 +60,15 @@ def main():
         header = open(out).read()
         find = arrays_from(header, "kSequoiaExtAdvFind")
         repl = arrays_from(header, "kSequoiaExtAdvRepl")
+        mask = arrays_from(header, "kSequoiaExtAdvMask")
         check("find is 28 bytes", len(find) == 28, str(len(find)))
         check("find carries the slot", find[21:25] == b"\xc0\x07\x00\x00", find.hex())
         check("find keeps the call displacement",
               find[9:13] == b"\x44\x33\x22\x11", find.hex())
+        check("only the displacement is masked",
+              mask[9:13] == b"\xff" * 4 and sum(1 for b in mask if b) == 4, mask.hex())
+        check("the set uses the masked pattern",
+              "{ kSequoiaExtAdvFind, kSequoiaExtAdvMask," in header)
         check("repl nops the branch", repl[2:8] == b"\x90" * 6, repl.hex())
         check("repl returns 1 instead of the call",
               repl[19:25] == b"\xb8\x01\x00\x00\x00\x90", repl.hex())
@@ -89,6 +94,16 @@ def main():
         #    above would have failed with 3 matches if they did.
         r = run([SITES, binary, "--check-only"])
         check("near-misses ignored", r.returncode == 0, r.stderr)
+
+        # 6. A site whose shape repeats with another call displacement is
+        #    unique byte for byte but ambiguous masked, and the masked pattern
+        #    is the one the kext applies: refuse rather than write it.
+        twin = make(tmp, "twin", ["--adv-twin"])
+        r = run([SITES, twin, "--check-only"])
+        check("masked ambiguity refused",
+              r.returncode != 0 and ("masked window is not unique" in r.stderr or
+                                     "2 matches" in r.stderr),
+              r.stdout + r.stderr)
 
     print()
     if failures:

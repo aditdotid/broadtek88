@@ -38,18 +38,24 @@ def site(slot, call_disp, branch_disp=0x138):
     ])
 
 
-def build(adv_slot=0x7C0, scan_slot=0x848, adv_twice=False, no_scan=False):
+def build(adv_slot=0x7C0, scan_slot=0x848, adv_twice=False, no_scan=False,
+          adv_twin=False):
     text = bytearray(b"\x90" * 0x800)
-    text[0x100:0x100 + 27] = site(adv_slot, 0x11223344)
+    text[0x100:0x100 + 28] = site(adv_slot, 0x11223344)
     if adv_twice:
-        text[0x180:0x180 + 27] = site(adv_slot, 0x55667788, branch_disp=0x140)
+        text[0x180:0x180 + 28] = site(adv_slot, 0x55667788)
+    if adv_twin:
+        # Same shape, different call displacement, on another page. Unique
+        # byte for byte, ambiguous once the displacement is masked -- which is
+        # what the family pattern must refuse to be cut from.
+        text[0x600:0x600 + 28] = site(adv_slot, 0x99AABBCC)
     if not no_scan:
-        text[0x300:0x300 + 27] = site(scan_slot, 0x22334455, branch_disp=0x128)
+        text[0x300:0x300 + 28] = site(scan_slot, 0x22334455)
     # Near-misses: a different slot and a different branch. Neither may match.
-    text[0x400:0x400 + 27] = site(adv_slot + 4, 0x33445566)
+    text[0x400:0x400 + 28] = site(adv_slot + 4, 0x33445566)
     near = bytearray(site(adv_slot, 0x44556677))
     near[2] = 0x85  # jne instead of je
-    text[0x500:0x500 + 27] = near
+    text[0x500:0x500 + 28] = near
 
     ncmds = 1
     cmdsize = SEGCMD
@@ -73,6 +79,7 @@ def main():
     with open(out, "wb") as f:
         f.write(build(adv_slot=adv_slot, scan_slot=scan_slot,
                       adv_twice="--adv-twice" in sys.argv,
+                      adv_twin="--adv-twin" in sys.argv,
                       no_scan="--no-scan" in sys.argv))
     print(out)
 

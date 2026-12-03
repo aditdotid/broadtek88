@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "bt_core.h"
+#include "bt_page.h"
 
 static int fails;
 
@@ -700,6 +701,91 @@ static void test_own_address(void)
     CHECK(c.own_to_public == 3, "three went out as public, got %u", c.own_to_public);
 }
 
+/* The two bluetoothd capability call sites: 28 bytes, of which only the 4-byte
+ * call displacement changes between builds of one macOS family. */
+static const uint8_t site_find[] = {
+    0x84,0xc0, 0x0f,0x84,0x38,0x01,0x00,0x00, 0xe8, 0x10,0x4c,0xf9,0xff,
+    0x48,0x8b,0x08, 0x48,0x89,0xc7, 0xff,0x91,0xc0,0x07,0x00,0x00, 0x41,0x89,0xc6 };
+static const uint8_t site_repl[] = {
+    0x84,0xc0, 0x90,0x90,0x90,0x90,0x90,0x90, 0xe8, 0x00,0x00,0x00,0x00,
+    0x48,0x8b,0x08, 0x48,0x89,0xc7, 0xb8,0x01,0x00,0x00,0x00,0x90, 0x41,0x89,0xc6 };
+/* Only the call displacement is a wildcard: everything else is the site. */
+static const uint8_t site_mask[] = {
+    0x00,0x00, 0x00,0x00,0x00,0x00,0x00,0x00, 0x00, 0xff,0xff,0xff,0xff,
+    0x00,0x00,0x00, 0x00,0x00,0x00, 0x00,0x00,0x00,0x00,0x00,0x00, 0x00,0x00,0x00 };
+
+static void fill_site(uint8_t *page, size_t off, const uint8_t *tmpl, size_t n)
+{
+    for (size_t i = 0; i < n; i++)
+        page[off + i] = tmpl[i];
+}
+
+static void test_page_patch(void)
+{
+    struct bt_page_patch exact = { site_find, NULL, site_repl, sizeof(site_find), "exact" };
+    struct bt_page_patch masked = { site_find, site_mask, site_repl, sizeof(site_find), "masked" };
+    uint8_t page[1024], before[1024];
+    int n;
+
+    /* 1. An exact patch writes the site and nothing else. */
+    memset(page, 0xcc, sizeof(page));
+    fill_site(page, 64, site_find, sizeof(site_find));
+    memcpy(before, page, sizeof(page));
+    n = bt_page_apply(page, sizeof(page), &exact, 1);
+    CHECK(n == 1, "exact: one site written, got %d", n);
+    CHECK(page[64 + 2] == 0x90 && page[64 + 7] == 0x90, "exact: branch nop'd");
+    CHECK(page[64 + 19] == 0xb8 && page[64 + 23] == 0x00 && page[64 + 24] == 0x90,
+          "exact: capability call replaced");
+    CHECK(memcmp(page, before, 64) == 0 && memcmp(page + 64 + 28, before + 64 + 28,
+          sizeof(page) - 92) == 0, "exact: bytes outside the site untouched");
+
+    /* 2. The mask leaves the call displacement alone, so a site from a
+     *    different build of the same family still matches. */
+    memset(page, 0xcc, sizeof(page));
+    fill_site(page, 96, site_find, sizeof(site_find));
+    page[96 + 9] = 0xc0; page[96 + 10] = 0x4c; page[96 + 11] = 0xf9; page[96 + 12] = 0xff;
+    n = bt_page_apply(page, sizeof(page), &masked, 1);
+    CHECK(n == 1, "masked: one site written, got %d", n);
+    CHECK(page[96 + 9] == 0xc0 && page[96 + 10] == 0x4c && page[96 + 11] == 0xf9 &&
+          page[96 + 12] == 0xff, "masked: the call displacement is kept");
+    CHECK(page[96 + 2] == 0x90 && page[96 + 19] == 0xb8, "masked: the edits landed");
+
+    /* 3. Restoring gives the page back byte for byte. */
+    memcpy(before, page, sizeof(page));
+    before[96 + 2] = 0x0f; before[96 + 3] = 0x84;
+    for (int i = 4; i < 8; i++) before[96 + i] = site_find[i];
+    before[96 + 19] = 0xff; before[96 + 20] = 0x91; before[96 + 21] = 0xc0; before[96 + 22] = 0x07;
+    before[96 + 23] = 0x00; before[96 + 24] = 0x00;
+    n = bt_page_restore(page, sizeof(page), &masked, 1);
+    CHECK(n == 1, "restore: one site restored, got %d", n);
+    CHECK(memcmp(page, before, sizeof(page)) == 0, "restore: page is identical to the patched original");
+
+    /* 4. Apply, restore, apply again: still the same result. */
+    n = bt_page_apply(page, sizeof(page), &masked, 1);
+    CHECK(n == 1, "re-apply after restore writes again, got %d", n);
+    CHECK(page[96 + 2] == 0x90 && page[96 + 19] == 0xb8, "re-apply: edits landed again");
+    CHECK(page[96 + 9] == 0xc0, "re-apply: displacement still the build's");
+
+    /* 5. A near-miss is not matched: the same shape with another vtable slot. */
+    memset(page, 0xcc, sizeof(page));
+    fill_site(page, 128, site_find, sizeof(site_find));
+    page[128 + 21] = 0xc4;
+    n = bt_page_apply(page, sizeof(page), &masked, 1);
+    CHECK(n == 0, "near-miss not patched, got %d", n);
+    CHECK(page[128 + 2] == 0x0f, "near-miss left alone");
+    CHECK(bt_page_count(page, sizeof(page), &masked) == 0, "near-miss not counted");
+
+    /* 6. A site at the very start and a site that would cross the end: only
+     *    what fits inside the page is touched. */
+    memset(page, 0xcc, sizeof(page));
+    fill_site(page, 0, site_find, sizeof(site_find));
+    fill_site(page, sizeof(page) - 20, site_find, 20);   /* only 20 of 28 fit */
+    n = bt_page_apply(page, sizeof(page), &masked, 1);
+    CHECK(n == 1, "only the window that fits is patched, got %d", n);
+    CHECK(page[2] == 0x90, "site at offset 0 patched");
+    CHECK(page[sizeof(page) - 18] == 0x0f, "a site that would cross the page end is left alone");
+}
+
 int main(void)
 {
     printf("BroadTek core test\n");
@@ -721,6 +807,7 @@ int main(void)
     test_install_full();
     test_install_map();
     test_own_address();
+    test_page_patch();
     if (fails) { printf("%d failure(s)\n", fails); return 1; }
     printf("all checks passed\n");
     return 0;

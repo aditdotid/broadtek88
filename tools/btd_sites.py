@@ -102,6 +102,27 @@ def read_macho_x86_64_text(path):
     raise PatternError("no __TEXT,__text section")
 
 
+CALL_DISP = range(9, 13)   # the e8 rel32 of the call between the two calls
+
+
+def mask_for(pattern):
+    """Wildcards only on the call displacement: a family of builds differs
+    there and nowhere else, and the byte is kept when the patch is written."""
+    return [0xFF if pattern[i] is None else 0x00 for i in range(len(pattern))]
+
+
+def find_all_masked(text, pattern, mask):
+    hits = []
+    plen = len(pattern)
+    for i in range(0, len(text) - plen + 1):
+        for j in range(plen):
+            if mask[j] == 0x00 and pattern[j] is not None and text[i + j] != pattern[j]:
+                break
+        else:
+            hits.append(i)
+    return hits
+
+
 def find_all(text, pattern):
     hits = []
     plen = len(pattern)
@@ -115,10 +136,16 @@ def find_all(text, pattern):
 
 
 def site_pattern(slot):
-    """The 28-byte window described in the module docstring."""
+    """The 28-byte window described in the module docstring.
+
+    Only the call between the two calls is a wildcard: it is the one byte run
+    that differs between builds of the same macOS family (measured: 15.7.9
+    sends c0 4c f9 ff where 15.8.3 sends 10 4c f9 ff, and nothing else in the
+    window moves). The branch displacement stays exact, so the pattern cannot
+    drift onto an unrelated jump."""
     return [
         0x84, 0xC0,
-        0x0F, 0x84, WILD, WILD, WILD, WILD,
+        0x0F, 0x84, 0x38, 0x01, 0x00, 0x00,
         0xE8, WILD, WILD, WILD, WILD,
         0x48, 0x8B, 0x08,
         0x48, 0x89, 0xC7,
@@ -173,17 +200,24 @@ def main():
         off = hits[0]
         window = bytes(text[off:off + len(pat)])
         repl = replacement_for(window)
-        found.append((what, slot, off, window, repl))
+        mask = bytes(mask_for(pat))
+        found.append((what, slot, off, window, repl, mask))
         print("%-8s slot 0x%03x  __text+0x%06x (file 0x%x)  %s"
               % (what, slot, off, text_off + off, window.hex()))
 
     # Every pattern must be unique in the whole text section, not just at its
-    # first hit, and the two sites must not overlap.
-    for i, (what, slot, off, window, repl) in enumerate(found):
+    # first hit, and the two sites must not overlap. The masked pattern is
+    # checked too: it is the one the kext applies, and it is wider than the
+    # build's own bytes on purpose.
+    for i, (what, slot, off, window, repl, mask) in enumerate(found):
         if find_all(text, list(window)) != [off]:
             raise PatternError("%s: window not unique" % what)
-        if len(repl) != len(window):
-            raise PatternError("%s: replacement changes length" % what)
+        if find_all_masked(text, list(window), mask) != [off]:
+            raise PatternError("%s: the masked window is not unique in this build; "
+                               "another site has the same shape, so the family "
+                               "pattern cannot be used" % what)
+        if len(repl) != len(window) or len(mask) != len(window):
+            raise PatternError("%s: replacement or mask changes length" % what)
         for j, other in enumerate(found):
             if i != j and not (off + len(window) <= other[2] or other[2] + len(window) <= off):
                 raise PatternError("%s overlaps %s" % (what, other[0]))
@@ -204,8 +238,9 @@ def main():
                % (args.family, adv_slot, scan_slot))
     out.append(" *")
     out.append(" * Each pattern was checked to occur exactly once in __TEXT,__text,")
-    out.append(" * and the two sites do not overlap. The replacement keeps the call")
-    out.append(" * displacement and the surrounding instructions byte-for-byte.")
+    out.append(" * once more with the call displacement masked, and the two sites do")
+    out.append(" * not overlap. Only the displacement is masked, so the patch is not")
+    out.append(" * tied to this one build: the byte in the page is kept as it was.")
     out.append(" */")
     out.append("#pragma once")
     out.append("")
@@ -215,20 +250,24 @@ def main():
     out.append("")
     out.append('#define BTD_SEQUOIA_SET_ID "%s"' % set_id)
     out.append("")
-    for what, slot, off, window, repl in found:
+    for what, slot, off, window, repl, mask in found:
         tag = "".join(w.capitalize() for w in what.split("-"))
         out.append("/* %s, __text+0x%x, vtable slot 0x%x */" % (what, off, slot))
         out.append(c_array("kSequoia%sFind" % tag, window))
+        out.append(c_array("kSequoia%sMask" % tag, mask))
         out.append(c_array("kSequoia%sRepl" % tag, repl))
-        out.append("static_assert(sizeof(kSequoia%sFind) == sizeof(kSequoia%sRepl),"
+        out.append("static_assert(sizeof(kSequoia%sFind) == sizeof(kSequoia%sRepl) &&"
+                   % (tag, tag))
+        out.append("              sizeof(kSequoia%sFind) == sizeof(kSequoia%sMask),"
                    % (tag, tag))
         out.append('              "a patch changes length");')
         out.append("")
     out.append("static const Patch kSequoiaPatches[] = {")
-    for what, slot, off, window, repl in found:
+    for what, slot, off, window, repl, mask in found:
         tag = "".join(w.capitalize() for w in what.split("-"))
-        out.append('\t{ kSequoia%sFind, kSequoia%sRepl, sizeof(kSequoia%sFind), "%s" },'
-                   % (tag, tag, tag, what))
+        out.append('\t{ kSequoia%sFind, kSequoia%sMask, kSequoia%sRepl,'
+                   % (tag, tag, tag))
+        out.append('\t  sizeof(kSequoia%sFind), "%s" },' % (tag, what))
     out.append("};")
     out.append("")
     out.append("} // namespace BTD")

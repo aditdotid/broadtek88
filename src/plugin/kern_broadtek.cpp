@@ -2425,13 +2425,8 @@ static uint32_t restorePageLocked(void *page, uint64_t offset)
     if (p == nullptr)
         return 0;
     const BTD::BuildSet &set = BTD::kSets[p->set];
-    uint32_t restored = 0;
-    for (size_t i = 0; i < set.count; i++) {
-        const BTD::Patch &patch = set.patches[i];
-        if (KernelPatcher::findAndReplace(page, PAGE_SIZE, patch.replace, patch.length, patch.find, patch.length))
-            restored++;
-    }
-    return restored;
+    return static_cast<uint32_t>(bt_page_restore(static_cast<uint8_t *>(page), PAGE_SIZE,
+                                                 set.patches, set.count));
 }
 
 static void onCsValidatePage(vnode_t vp, memory_object_t pager, memory_object_offset_t offset,
@@ -2462,22 +2457,18 @@ static void onCsValidatePage(vnode_t vp, memory_object_t pager, memory_object_of
     if (g_page_lock != nullptr) IOSimpleLockLock(g_page_lock);
     for (size_t s = 0; s < BTD::kSetCount; s++) {
         const BTD::BuildSet &set = BTD::kSets[s];
-        uint8_t applied = 0;
-        for (size_t i = 0; i < set.count; i++) {
-            const BTD::Patch &patch = set.patches[i];
-            if (KernelPatcher::findAndReplace(page, PAGE_SIZE, patch.find, patch.length,
-                                              patch.replace, patch.length))
-                applied++;
-        }
-        if (applied == 0)
+        int applied = bt_page_apply(static_cast<uint8_t *>(page), PAGE_SIZE,
+                                    set.patches, set.count);
+        if (applied <= 0)
             continue;
-        hits += applied;
-        /* Only a fully applied set is remembered: a partial match is a
+        hits += static_cast<uint32_t>(applied);
+        /* Only a whole set is remembered: a partial match would mean a
          * different build than the one the bytes were cut from. */
-        if (applied == set.count)
-            rememberAppliedLocked(offset, static_cast<uint8_t>(s), applied);
-        if (matched[0] == 0 && applied == set.count)
-            snprintf(matched, sizeof(matched), "%s", set.id);
+        if (static_cast<size_t>(applied) == set.count) {
+            rememberAppliedLocked(offset, static_cast<uint8_t>(s), static_cast<uint8_t>(applied));
+            if (matched[0] == 0)
+                snprintf(matched, sizeof(matched), "%s", set.id);
+        }
     }
     if (g_page_lock != nullptr) IOSimpleLockUnlock(g_page_lock);
 
