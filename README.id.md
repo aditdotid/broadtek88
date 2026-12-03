@@ -69,9 +69,12 @@ tidak dibutuhkan untuk AirDrop.
 | Aksesori LE lama (AirPods, keyboard) | Tidak berubah |
 
 Upstream mengukur AirDrop dua arah dan Handoff bekerja di Tahoe dengan cara ini
-(lihat [docs/upstream/STATE.md](docs/upstream/STATE.md)). Di Sequoia lima site
-`bluetoothd` yang sama tetap ada, dan pemotong pola di repo ini menurunkan dua
-site yang dibutuhkan kext dari biner Anda sendiri — lihat
+(lihat [docs/upstream/STATE.md](docs/upstream/STATE.md)). Di Sequoia site yang
+sama tetap ada. Set yang dikirim di repo ini dipotong oleh `tools/btd_sites.py`
+dari `bluetoothd` x86_64 Apple asli (macOS 15.7.9, 24G830) dan hanya
+mem-wildcard 4 byte displacement call, jadi ia cocok untuk seluruh keluarga
+15.8.x — byte yang berbeda antar build dibiarkan apa adanya di page. Memastikan
+dengan biner Anda sendiri cukup satu perintah; lihat
 [docs/SEQUOIA.md](docs/SEQUOIA.md).
 
 ## Apa yang tidak dikerjakan

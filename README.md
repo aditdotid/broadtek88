@@ -70,8 +70,11 @@ not needed for AirDrop.
 
 Upstream measured AirDrop both ways and Handoff working on Tahoe with this
 approach (see [docs/upstream/STATE.md](docs/upstream/STATE.md)). On Sequoia the
-same five `bluetoothd` sites exist, and the pattern cutter in this repository
-derives the two this kext needs from your own binary — see
+same sites exist. The set shipped in this repository was cut by
+`tools/btd_sites.py` from a real Apple x86_64 `bluetoothd` (macOS 15.7.9,
+24G830) and masks only the 4-byte call displacement, so it matches the whole
+15.8.x family — the byte that differs between builds is left as the page has
+it. Confirming it against your own binary is one command; see
 [docs/SEQUOIA.md](docs/SEQUOIA.md).
 
 ## What this does not do

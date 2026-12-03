@@ -97,6 +97,43 @@ that is the place to look first; the workaround is upstream's
 (`-broadtekadvoff` disables this kext's page patch entirely, and its HCI half
 keeps working).
 
+## The set that ships
+
+`src/plugin/btd_patterns_sequoia.hpp` is not hand-written. It was cut by
+`tools/btd_sites.py` from Apple's own x86_64 `/usr/sbin/bluetoothd` of **macOS
+15.7.9 (24G830)**, on a `macos-15-intel` CI runner:
+
+```
+ext-adv   __text+0x3a0953  slot 0x7c0
+ext-scan  __text+0x3a06a9  slot 0x848
+digest    ac352c5f24a3b804...  (recorded in the header)
+```
+
+Only the 4-byte call displacement is masked, because that is the byte run that
+moves between builds of the family (15.7.9 sends `c0 4c f9 ff` where 15.8.3
+sends `10 4c f9 ff` at the advertising site, and `6a 4f f9 ff` against
+`ba 4e f9 ff` at the scanning one — everything else in the 28-byte window is
+identical). The kext keeps whatever the page holds in those four bytes, so the
+patch is not tied to one point release.
+
+That reasoning is cross-checked against the published Sequoia findings of
+`BTLEAdvFixup` (retropineaple/ForbiddenItlwm); the bytes in this repository are
+not copied from it — the tool derives them from the binary, and the header
+records which binary.
+
+**Still to confirm on the test machine:** that the same window occurs in
+*this* Mac's 15.8.3 binary. One command does it:
+
+```sh
+sh tools/dump-macos-bluetoothd.sh
+python3 tools/btd_sites.py /Volumes/shared/broadtek-dump/bluetoothd.x86_64 \
+    --os "Sequoia 15.8.3" --build 24H241 --check-only
+```
+
+If that reports both sites once, the shipped set matches and nothing needs
+rebuilding. If it reports a different digest, run `make patterns` and rebuild —
+the header is meant to be regenerated, not edited.
+
 ## What was verified, and what was not
 
 Verified in this repository:
@@ -106,7 +143,14 @@ Verified in this repository:
 - the userspace core, the `config.plist` editor and the pattern cutter pass
   their tests, including the cutter's refusal cases;
 - the cutter produces the expected 28-byte windows and same-length replacements
-  when run against a synthetic Mach-O that carries the same instruction shapes.
+  when run against a synthetic Mach-O that carries the same instruction shapes,
+  and refuses duplicate, missing and masked-ambiguous sites;
+- the cutter finds both sites in a real Apple x86_64 `bluetoothd` (macOS 15.7.9,
+  24G830) and proves each 28-byte window unique, masked window included;
+- the kext links the generated set and builds as a kext bundle (CI);
+- the wildcard engine applies, restores and re-applies a site correctly, keeps
+  the masked displacement, leaves near-misses alone, and does not touch a window
+  that would cross a page boundary (userspace tests, ASan).
 
 Not yet verified on hardware at the time of writing:
 
