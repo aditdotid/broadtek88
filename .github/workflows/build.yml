@@ -1,0 +1,48 @@
+name: build
+
+# The kext is built on macOS because it cannot be built anywhere else: it links
+# against the kernel and needs the macOS SDK. macos-15 is Sequoia, which is the
+# release this fork targets.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  kext:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          xcrun --show-sdk-path
+          python3 --version
+
+      - name: Tests (userspace core, config editor, pattern cutter)
+        run: make test
+
+      - name: Build kext
+        run: make kext
+
+      - name: Inspect the bundle
+        run: |
+          set -e
+          plutil -lint build/out/BroadTek.kext/Contents/Info.plist
+          plutil -p build/out/BroadTek.kext/Contents/Info.plist
+          file build/out/BroadTek.kext/Contents/MacOS/BroadTek
+          size build/out/BroadTek.kext/Contents/MacOS/BroadTek
+          otool -L build/out/BroadTek.kext/Contents/MacOS/BroadTek || true
+          codesign -dv --verbose=2 build/out/BroadTek.kext 2>&1 || true
+          strings -a build/out/BroadTek.kext/Contents/MacOS/BroadTek | grep -E 'broadtek-|BroadTek' | sort -u | head -40
+
+      - name: Release zip
+        run: make release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BroadTek-kext
+          path: build/out/BroadTek-*.zip
+          if-no-files-found: error
