@@ -25,6 +25,8 @@ PluginConfiguration ADDPR(config) = {
     bootargBeta,
     arrsize(bootargBeta),
     KernelVersion::Ventura,
-    KernelVersion::Sequoia,
+    /* Tahoe too: its pattern set is in kern_btdpatches.hpp, and Lilu drops a
+     * plugin whose range stops at Sequoia (Darwin 24) before it runs. */
+    KernelVersion::Tahoe,
     pluginStart
 };
