@@ -42,6 +42,44 @@ things this project can see:
 - **Which set matched** (`broadtek-btd-set`). A wrong build's bytes would not
   match at all, so a match means the gate is really open.
 
+## OpenCore says `Prelinked injection BroadTek.kext (...) - Invalid Parameter`
+
+The kext is in the ESP, the entry is enabled and after Lilu, the file reads back
+with the same SHA-256 as the release — and `kextstat` still has no BroadTek, the
+kernel log mentions it nowhere, and `bluetoothd` keeps saying "Stack is not
+ready". That combination has one usual cause: **the kext links with one of its
+own symbols undefined**. A kext link tolerates undefined symbols (that is how
+`_lilu` waits for Lilu), so a translation unit left out of the build, or a C
+function declared without `extern "C"` in a C++ caller, produces a kext that
+builds, ships and installs perfectly, and that OpenCore refuses at boot. It says
+so in its own log (enable file logging with `cek-oc-inject.sh --debug-log`):
+
+```
+OC: Prelinked injection BroadTek.kext (Bluetooth: software LL Privacy (BroadTek)) - Invalid Parameter
+```
+
+Catch it before shipping:
+
+```sh
+python3 tools/check-undefined.py build/out/BroadTek.kext/Contents/MacOS/BroadTek
+```
+
+It fails when an undefined symbol belongs to this project (`bt_`, `BroadTek`,
+`kern_`, or a mangled name that demangles to one), and `make kext` runs it.
+
+Two things that look like causes and are not:
+
+- **Loading the kext by hand** (`kmutil load -p`, `uji-muat-broadtek.sh`) fails
+  with `Failed to bind '_lilu' as could not find a kext with 'as.vit9696.Lilu'
+  bundle-id`, because kmutil skips adding the already-loaded Lilu to the new
+  collection. A Lilu plugin cannot be loaded that way, and this says nothing
+  about the kext.
+- **Ownership on the ESP**: every file on a FAT ESP reads as `99:99`, and
+  kernelmanagerd refuses a kext that is not owned by `0:0`
+  (`Invalid ownership (99:99) should be (0:0)`). OpenCore reads the FAT
+  directly, so this only affects hand-loading; the test copies the bundle to
+  `/tmp` and chowns it for that reason.
+
 ## Transfers are slow
 
 AirDrop moves data over AWDL, not over the infrastructure Wi-Fi link, so the
