@@ -61,6 +61,8 @@ say ""
 say "== 2) OpenCore: versi dan daftar yang bisa membatalkan entri =="
 if [ -f "$OC/OpenCore.efi" ]; then
     say "  OpenCore.efi: $(ls -l "$OC/OpenCore.efi" | awk '{print $5}') byte, $(stat -c %y "$OC/OpenCore.efi" 2>/dev/null | cut -c1-19)"
+    say "  sha256 OpenCore.efi: $(sha256sum "$OC/OpenCore.efi" | cut -c1-32)"
+    say "  sha256 BOOTx64.efi  : $(sha256sum "$ESP/EFI/BOOT/BOOTx64.efi" 2>/dev/null | cut -c1-32)"
     python3 - "$OC/OpenCore.efi" <<'PY' | sed 's/^/  /'
 import re, sys
 b = open(sys.argv[1], 'rb').read()
@@ -72,8 +74,8 @@ PY
 else
     say "  OpenCore.efi TIDAK ADA di $OC"
 fi
-python3 - "$OC/config.plist" <<'PY' | sed 's/^/  /'
-import plistlib, sys
+python3 - "$OC/config.plist" "$OC/Kexts" <<'PY' | sed 's/^/  /'
+import os, plistlib, sys
 d = plistlib.load(open(sys.argv[1], 'rb'))
 k = d.get('Kernel', {})
 for key in ('Block', 'Force', 'Patch'):
@@ -89,6 +91,9 @@ sec = (d.get('Misc', {}).get('Security') or {})
 print("Misc -> Security: Vault=%s SecureBootModel=%s" % (sec.get('Vault'), sec.get('SecureBootModel')))
 e = next((x for x in k.get('Add', []) if 'BroadTek' in (x.get('BundlePath') or '')), None)
 print("entri Add BroadTek penuh:", e)
+missing = [x.get('BundlePath') for x in k.get('Add', [])
+           if x.get('Enabled') and not os.path.isdir(os.path.join(sys.argv[2], x.get('BundlePath') or ''))]
+print("entri Enabled yang foldernya tidak ada di Kexts: %s" % (missing or "tidak ada"))
 PY
 
 say ""
