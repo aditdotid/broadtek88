@@ -18,7 +18,9 @@ STAGE=${STAGE:-advaddr}
 say() { printf '%s\n' "$*"; }
 
 # ---------------------------------------------------------------- find the ESP
-ESP=
+# ESP=/some/mount can be given to point at a specific volume (a USB ESP, or a
+# rehearsal copy); otherwise it is found by what it contains.
+ESP=${ESP:-}
 if [ "$(uname -s)" = "Darwin" ]; then
     ROOTPART=$(diskutil info / 2>/dev/null | awk -F: '/Part of Whole/ {gsub(/ /,"",$2); print $2}')
     ESPPART=$(diskutil list "$ROOTPART" 2>/dev/null | awk '/EFI/ {print $NF; exit}')
@@ -28,7 +30,7 @@ if [ "$(uname -s)" = "Darwin" ]; then
     OSNAME="macOS ($ESPPART)"
 else
     OSNAME="Linux"
-    for m in $(findmnt -rno TARGET -t vfat,fat 2>/dev/null) /boot/efi /boot/EFI; do
+    for m in ${ESP:-} $(findmnt -rno TARGET -t vfat,fat 2>/dev/null) /boot/efi /boot/EFI; do
         [ -f "$m/EFI/OC/config.plist" ] && { ESP="$m"; break; }
     done
 fi
