@@ -12,6 +12,11 @@
 # that was refused while loading would speak.
 
 set -u
+# kmutil load needs root; re-exec rather than fail with KMErrorDomain 71
+if [ "$(id -u)" != "0" ]; then
+    echo "perlu root (kmutil load); menjalankan ulang dengan sudo..."
+    exec sudo sh "$0" "$@"
+fi
 # The ESP has whatever label it came with -- on this machine "NO NAME" -- so it
 # is found by content, not by name, and mounted here if it is not mounted yet.
 ESP=${ESP:-}
@@ -46,18 +51,29 @@ L=$(kmutil showloaded --list-only 2>/dev/null | grep -i lilu)
 if [ -n "$L" ]; then printf '%s\n' "$L" | sed 's/^/  /'; else echo "  Lilu TIDAK termuat (plugin tidak akan jalan)"; fi
 
 echo
-echo "== 2) periksa dependensi tanpa memuat (kextutil -n -v) =="
-kextutil -n -v "$K" 2>&1 | sed 's/^/  /' | head -40
+echo "== 2) salin ke lokasi yang bisa dimiliki root =="
+# The kext lives on a FAT volume, where every file reads as 99:99 (_unknown).
+# kernelmanagerd refuses to load such a kext ("Invalid ownership (99:99) should
+# be (0:0)"), which has nothing to do with the kext or with OpenCore, which
+# reads the FAT directly. So the test uses a root-owned copy.
+T=/tmp/BroadTek-uji.kext
+rm -rf "$T"
+cp -R "$K" "$T"
+chown -R root:wheel "$T"
+chmod -R go-w "$T"
+echo "  copy: $T"
+ls -l "$T/Contents/MacOS/BroadTek" | sed 's/^/  /'
 
 echo
 echo "== 3) coba muat sungguhan =="
-kmutil load -p "$K" 2>&1 | sed 's/^/  /'
+kmutil load -p "$T" 2>&1 | sed 's/^/  /'
 sleep 3
 echo "  -- apakah sekarang muncul:"
 B=$(kmutil showloaded --list-only 2>/dev/null | grep -i broadtek)
 if [ -n "$B" ]; then printf '%s\n' "$B" | sed 's/^/    /'; else echo "    masih tidak muncul"; fi
 ioreg -l 2>/dev/null | grep -o '"broadtek-[a-z-]*" = [^;]*' | sort -u | sed 's/^/    /' || true
 
+echo "  (kalau sudah berhasil dimuat, kext ini hilang lagi setelah reboot)"
 echo
 echo "== 4) apa kata log macOS =="
 log show --last 5m --info --predicate 'eventMessage CONTAINS "BroadTek" OR eventMessage CONTAINS "broadtek"' 2>/dev/null \
