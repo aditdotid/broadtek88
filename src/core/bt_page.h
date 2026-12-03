@@ -16,6 +16,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+/* The engine is C and lives in its own object; without this the C++ callers
+ * ask for mangled names and the kext links with them undefined. */
+extern "C" {
+#endif
+
 /* mask[i] == 0x00: page[i] must equal find[i].
  * mask[i] == 0xff: page[i] is not compared, and the write keeps the page's
  *                  byte instead of repl[i]. */
@@ -39,5 +45,9 @@ int bt_page_restore(uint8_t *page, size_t page_size,
 
 /* How many sites of one patch the page holds, without writing anything. */
 int bt_page_count(const uint8_t *page, size_t page_size, const struct bt_page_patch *patch);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* BT_PAGE_H */

@@ -69,6 +69,7 @@ HOST_CFLAGS := -std=gnu11 -O1 -g -Wall -Wextra -Werror -I$(CORE) \
                -fsanitize=address,undefined -fno-sanitize-recover=all
 
 OBJS := $(BUILD)/obj/bt_aes.o $(BUILD)/obj/bt_hci.o $(BUILD)/obj/bt_smp.o \
+        $(BUILD)/obj/bt_page.o \
         $(BUILD)/obj/kern_broadtek.o $(BUILD)/obj/kern_config.o $(BUILD)/obj/kern_usbclass.o \
         $(BUILD)/obj/kern_start.o \
         $(BUILD)/obj/plugin_start.o $(BUILD)/obj/kmod_info.o
@@ -146,6 +147,7 @@ test: $(OUT)/hosttest
 	@python3 tests/configure_test.py
 	@python3 tests/test_btd_sites.py
 	@python3 tests/test_generated_patterns.py
+	@python3 tools/check-undefined.py $(BIN) 2>/dev/null || echo "  (kext belum dibangun; check-undefined dilewati)"
 
 # Cut patterns for the bluetoothd of the macOS build being targeted. Run it on
 # that macOS, against its own /usr/sbin/bluetoothd:
@@ -205,6 +207,7 @@ kext: test $(OBJS) $(PLUGIN)/Info.plist
 	@$(CXX) $(ARCH) $(MINOS) -isysroot $(SDK) -nostdlib -Xlinker -kext \
 	    -L$(MKSDK)/Library/x86_64 $(OBJS) -lkmod -o $(BIN)
 	@codesign --force --sign - $(BUNDLE) 2>/dev/null || true
+	@python3 tools/check-undefined.py $(BIN)
 	@echo "  KEXT $(BUNDLE)"
 
 # The release zip. The kext goes into the EFI; install.sh is run afterwards,

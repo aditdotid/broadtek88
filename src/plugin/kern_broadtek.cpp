@@ -2605,10 +2605,20 @@ void BRTK::init()
     /* What this build can patch, so a "nothing happened" report says whether
      * the macOS build has a pattern set at all. */
     {
-        char sets[128] = { 0 };
-        for (size_t i = 0; i < BTD::kSetCount; i++) {
-            if (i > 0) strncat(sets, ", ", sizeof(sets) - strlen(sets) - 1);
-            strncat(sets, BTD::kSets[i].id, sizeof(sets) - strlen(sets) - 1);
+        /* Appended by hand: strncat compiles to the fortified __strncat_chk,
+         * whose presence in the kernel is not something to bet a load on. */
+        char sets[160];
+        size_t used = 0;
+        sets[0] = 0;
+        for (size_t i = 0; i < BTD::kSetCount && used + 2 < sizeof(sets); i++) {
+            if (i > 0) {
+                sets[used++] = ',';
+                sets[used++] = ' ';
+                sets[used] = 0;
+            }
+            for (const char *c = BTD::kSets[i].id; *c != 0 && used + 1 < sizeof(sets); c++)
+                sets[used++] = *c;
+            sets[used] = 0;
         }
         markString("broadtek-btd-sets", sets[0] != 0 ? sets : "none");
     }
