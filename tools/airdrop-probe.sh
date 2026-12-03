@@ -79,7 +79,7 @@ if [ "$WATCH" -gt 0 ] && have log; then
     say "awdl0 counters after:  $b1"
     say "  (fields are interface-cumulative ibytes/obytes; the difference over"
     say "   ${WATCH}s is the transfer, if one happened)"
-    grep -iE 'awdl|airdrop|bonjour|discover|ble|advert' "$OUT/watch.log" \
+    grep -iE 'awdl|airdrop|bonjour|discover|ble|advert|stack is not|stackdidstart' "$OUT/watch.log" \
         | head -200 > "$OUT/watch-filtered.log"
     say "  watch-filtered.log: $(wc -l < "$OUT/watch-filtered.log") line(s)"
 fi
