@@ -20,10 +20,21 @@ say() { printf '%s\n' "$*"; }
 
 OS=$(uname -s)
 if [ "$OS" = "Darwin" ]; then
-    RP=$(diskutil info / 2>/dev/null | awk -F: '/Part of Whole/ {gsub(/ /,"",$2); print $2}')
-    EP=$(diskutil list "$RP" 2>/dev/null | awk '/EFI/ {print $NF; exit}')
-    mount | grep -q "$EP" || diskutil mount "$EP" >/dev/null 2>&1
-    ESP=$(mount 2>/dev/null | awk -v d="$EP" '$1 ~ d {print $3; exit}')
+    # by contents first: the ESP's label is whatever it is ("NO NAME" here)
+    ESP=
+    for m in /Volumes/*; do
+        [ -f "$m/EFI/OC/config.plist" ] && { ESP="$m"; break; }
+    done
+    if [ -z "$ESP" ]; then
+        RP=$(diskutil info / 2>/dev/null | awk -F: '/Part of Whole/ {gsub(/ /,"",$2); print $2}')
+        EP=$(diskutil list "$RP" 2>/dev/null | awk '/EFI/ {print $NF; exit}')
+        if [ -n "${EP:-}" ]; then
+            diskutil mount "$EP" >/dev/null 2>&1 || true
+            for m in /Volumes/*; do
+                [ -f "$m/EFI/OC/config.plist" ] && { ESP="$m"; break; }
+            done
+        fi
+    fi
 else
     ESP=
     for m in $(findmnt -rno TARGET -t vfat,fat 2>/dev/null) /boot/efi; do

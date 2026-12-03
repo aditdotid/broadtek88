@@ -12,10 +12,29 @@
 # that was refused while loading would speak.
 
 set -u
-ESP=$(mount | awk '$3 ~ /\/Volumes\/EFI/ {print $3; exit}')
-[ -n "${ESP:-}" ] || { echo "ESP belum ter-mount. Jalankan dulu cek-esp-broadtek.sh, atau:"; echo "  sudo diskutil mount \$(diskutil list | awk '/EFI/{print \$NF; exit}')"; exit 1; }
+# The ESP has whatever label it came with -- on this machine "NO NAME" -- so it
+# is found by content, not by name, and mounted here if it is not mounted yet.
+ESP=${ESP:-}
+if [ -z "$ESP" ]; then
+    for m in /Volumes/*; do
+        [ -f "$m/EFI/OC/config.plist" ] && { ESP="$m"; break; }
+    done
+fi
+if [ -z "$ESP" ]; then
+    RP=$(diskutil info / 2>/dev/null | awk -F: '/Part of Whole/ {gsub(/ /,"",$2); print $2}')
+    EP=$(diskutil list "$RP" 2>/dev/null | awk '/EFI/ {print $NF; exit}')
+    if [ -n "${EP:-}" ]; then
+        echo "ESP belum ter-mount; memount $EP ..."
+        diskutil mount "$EP" 2>&1 | sed 's/^/  /'
+        for m in /Volumes/*; do
+            [ -f "$m/EFI/OC/config.plist" ] && { ESP="$m"; break; }
+        done
+    fi
+fi
+[ -n "$ESP" ] || { echo "ESP OpenCore tidak ketemu. Coba: diskutil list, lalu sudo diskutil mount <diskXs1>"; exit 1; }
+echo "volume ESP: $ESP"
 K="$ESP/EFI/OC/Kexts/BroadTek.kext"
-[ -d "$K" ] || { echo "tidak ada $K"; exit 1; }
+[ -d "$K" ] || { echo "tidak ada $K di volume itu"; exit 1; }
 
 echo "== 0) kext yang diuji =="
 echo "  $K"

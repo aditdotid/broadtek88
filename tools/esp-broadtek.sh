@@ -28,19 +28,26 @@ say "  (boot-args hidup di NVRAM, jadi ini BUKAN bukti ESP-nya berisi kext)"
 say ""
 
 say "== 1) disk macOS yang sedang dipakai =="
+# The ESP keeps the label it came with ("NO NAME" on this machine), so a mounted
+# volume is recognised by its contents, not by its name.
+for m in /Volumes/*; do
+    [ -f "$m/EFI/OC/config.plist" ] && { ESP="$m"; break; }
+done
 ROOTPART=$(diskutil info / 2>/dev/null | awk -F: '/Part of Whole/ {gsub(/ /,"",$2); print $2}')
 [ -n "${ROOTPART:-}" ] || { say "  tidak bisa menentukan disk root"; exit 1; }
 say "  root ada di: $ROOTPART"
 ESPPART=$(diskutil list "$ROOTPART" 2>/dev/null | awk '/EFI/ {print $NF; exit}')
-[ -n "${ESPPART:-}" ] || { say "  tidak ada partisi EFI di $ROOTPART"; exit 1; }
-say "  ESP-nya: $ESPPART"
+[ -n "${ESPPART:-}" ] || { say "tidak ada partisi EFI di $ROOTPART"; exit 1; }
+say "  ESP-nya: $ESPPART$([ -n "$ESP" ] && echo " (sudah ter-mount di $ESP)")"
 
 say ""
 say "== 2) mount ESP itu =="
-if ! mount | grep -q "$ESPPART"; then
+if [ -n "${ESP:-}" ]; then
+    say "  sudah ter-mount di: $ESP"
+elif ! mount | grep -q "$ESPPART"; then
     diskutil mount "$ESPPART" 2>&1 | sed 's/^/  /'
 fi
-M=$(mount 2>/dev/null | awk -v d="$ESPPART" '$1 ~ d {print $3; exit}')
+M=${ESP:-$(mount 2>/dev/null | awk -v d="$ESPPART" '$1 ~ d {print $3; exit}')}
 if [ -z "${M:-}" ]; then
     say "  GAGAL mount $ESPPART. Coba manual:  sudo diskutil mount $ESPPART"
     say "  lalu jalankan lagi skrip ini."
