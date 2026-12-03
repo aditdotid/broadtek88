@@ -41,12 +41,26 @@ fi
 say "  (Finder > AirDrop shows the same setting; 'Everyone' is what a test needs)"
 say "  (the AirDrop window must stay open while the iPhone looks for the Mac)"
 
-# 2. What BroadTek did. btd-pages-patched must be 2; adv-injected must move.
+# 2. Is BroadTek even loaded, and what did it do. btd-pages-patched must be 2;
+#    adv-injected must move. An empty counter list means the kext is not
+#    running, and then nothing else in this file is about this kext.
+say ""
+say "## BroadTek load state"
+if have kextstat; then
+    kextstat 2>/dev/null | grep -i broadtek | tee -a "$OUT/probe.txt" \
+        || say "kextstat: BroadTek is NOT loaded"
+fi
 say ""
 say "## BroadTek counters"
 if have ioreg; then
-    ioreg -l 2>/dev/null | grep -oE '"broadtek-[a-z-]+" = [^;]+' \
-        | sort -u | tee -a "$OUT/probe.txt"
+    props=$(ioreg -l 2>/dev/null | grep -oE '"broadtek-[a-z-]+" = [^;]+' | sort -u)
+    if [ -n "$props" ]; then
+        printf '%s\n' "$props" | tee -a "$OUT/probe.txt"
+    else
+        say "NO broadtek-* property found: the kext is not running, so nothing"
+        say "below is about it. Check EFI/OC/Kexts + Kernel -> Add (after Lilu),"
+        say "then boot with the kext present and run this again."
+    fi
 fi
 
 # 3. The radio: channel and width decide the ceiling for AWDL throughput.
