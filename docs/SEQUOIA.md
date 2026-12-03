@@ -100,39 +100,55 @@ keeps working).
 ## The set that ships
 
 `src/plugin/btd_patterns_sequoia.hpp` is not hand-written. It was cut by
-`tools/btd_sites.py` from Apple's own x86_64 `/usr/sbin/bluetoothd` of **macOS
-15.7.9 (24G830)**, on a `macos-15-intel` CI runner:
+`tools/btd_sites.py` from **this test machine's own** `/usr/sbin/bluetoothd`,
+macOS 15.8.3 (24H241), x86_64 slice of the universal binary:
 
 ```
-ext-adv   __text+0x3a0953  slot 0x7c0
-ext-scan  __text+0x3a06a9  slot 0x848
-digest    ac352c5f24a3b804...  (recorded in the header)
+ext-adv   __text+0x3a4b93  slot 0x7c0   84c00f8438010000e8104cf9ff488b084889c7ff91c00700004189c6
+ext-scan  __text+0x3a48e9  slot 0x848   84c00f8438010000e8ba4ef9ff488b084889c7ff91480800004189c6
+digest    e87fe2547b9955157af6c09417876527b067bb9bb9ea987d15a07d9b1ee1ecbc
 ```
 
-Only the 4-byte call displacement is masked, because that is the byte run that
-moves between builds of the family (15.7.9 sends `c0 4c f9 ff` where 15.8.3
-sends `10 4c f9 ff` at the advertising site, and `6a 4f f9 ff` against
-`ba 4e f9 ff` at the scanning one — everything else in the 28-byte window is
-identical). The kext keeps whatever the page holds in those four bytes, so the
-patch is not tied to one point release.
+Both windows were proved unique in `__TEXT,__text`, each also unique with the
+call displacement masked, and they do not overlap. Only those four bytes are
+masked, because that is the byte run that moves between builds of the family
+(a 15.7.9 build sends `c0 4c f9 ff` where this 15.8.3 sends `10 4c f9 ff` at
+the advertising site, and `6a 4f f9 ff` against `ba 4e f9 ff` at the scanning
+one — everything else in the 28-byte window is identical). The kext keeps
+whatever the page holds in those four bytes, so the patch is not tied to one
+point release.
 
-That reasoning is cross-checked against the published Sequoia findings of
-`BTLEAdvFixup` (retropineaple/ForbiddenItlwm); the bytes in this repository are
-not copied from it — the tool derives them from the binary, and the header
-records which binary.
+An earlier revision of the set had been cut the same way from a macOS 15.7.9
+(24G830) CI runner binary. The 15.8.3 binary above replaced it, so the set now
+carries the digest of the machine it runs on.
 
-**Still to confirm on the test machine:** that the same window occurs in
-*this* Mac's 15.8.3 binary. One command does it:
+Reproduce it:
 
 ```sh
-sh tools/dump-macos-bluetoothd.sh
-python3 tools/btd_sites.py /Volumes/shared/broadtek-dump/bluetoothd.x86_64 \
+sh tools/dump-macos-bluetoothd.sh                       # on the Mac
+python3 tools/btd_sites.py <dump>/bluetoothd.x86_64 \
     --os "Sequoia 15.8.3" --build 24H241 --check-only
 ```
 
-If that reports both sites once, the shipped set matches and nothing needs
-rebuilding. If it reports a different digest, run `make patterns` and rebuild —
-the header is meant to be regenerated, not edited.
+The same reasoning is cross-checked against the published Sequoia findings of
+`BTLEAdvFixup` (retropineaple/ForbiddenItlwm) for the same five sites; the bytes
+here are not copied from it — the tool derived them from the binary, and the
+header records which binary. The header is meant to be regenerated, not edited.
+
+## What the test machine's dump showed (2026-12-03)
+
+- `sw_vers`: 15.8.3, build 24H241; `uname`: i386 (x86_64), Darwin 24.6.0.
+- `/usr/sbin/bluetoothd` is a **universal** binary; the tool takes the x86_64
+  slice, so `lipo -thin` failing on the Mac (no Xcode command line tools
+  installed) does not matter.
+- Both sites found once each in that binary — the values in the header above.
+- `ioreg`/`ifconfig`: `awdl0` is **UP, RUNNING, MTU 1484**, with
+  `IO80211VirtualInterfaceRole = AirLink`, published by AirPort_RTW88 2.0.1 on
+  the RTL8821CE. Wi-Fi itself is on channel 1, country `ID`.
+- Before the kext: `bluetoothd` logs `LeBroadcaster.mm::stackDidStart() --
+  status != OI_OK -- status = 0x0098` and floods `Stack is not ready, cannot
+  send BD_VSC_...`. That 0x98 is the gate this kext opens, so the machine has
+  its own "before" line to compare the "after" against.
 
 ## What was verified, and what was not
 

@@ -27,11 +27,18 @@ uname -a > "$OUT/uname.txt" 2>/dev/null
 #    SHA-256 is what the generated header records.
 SRC=/usr/sbin/bluetoothd
 if [ -r "$SRC" ]; then
-    if have lipo; then
-        lipo -thin x86_64 "$SRC" -output "$OUT/bluetoothd.x86_64" 2>"$OUT/lipo.err" \
-            || cp "$SRC" "$OUT/bluetoothd.x86_64"
+    # lipo is only worth trying if it really runs: on a Mac without the Xcode
+    # command line tools it exists as a stub that asks to install them. The
+    # pattern tool reads a universal binary itself, so the copy is enough.
+    cp "$SRC" "$OUT/bluetoothd.x86_64"
+    if have lipo && lipo -thin x86_64 "$SRC" -output "$OUT/bluetoothd.x86_64.thin" 2>"$OUT/lipo.err" \
+       && [ -s "$OUT/bluetoothd.x86_64.thin" ]; then
+        mv "$OUT/bluetoothd.x86_64.thin" "$OUT/bluetoothd.x86_64"
+        say "bluetoothd: thinned to x86_64 with lipo"
     else
-        cp "$SRC" "$OUT/bluetoothd.x86_64"
+        rm -f "$OUT/bluetoothd.x86_64.thin"
+        say "bluetoothd: kept as it is (lipo unavailable or refused); the pattern"
+        say "            tool takes the x86_64 slice out of a universal binary itself"
     fi
     have shasum && shasum -a 256 "$OUT/bluetoothd.x86_64" | tee "$OUT/bluetoothd.x86_64.sha256" >> "$OUT/summary.txt"
     have file && file "$OUT/bluetoothd.x86_64" | tee -a "$OUT/summary.txt"

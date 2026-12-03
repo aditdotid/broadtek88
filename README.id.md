@@ -73,10 +73,10 @@ tidak dibutuhkan untuk AirDrop.
 Upstream mengukur AirDrop dua arah dan Handoff bekerja di Tahoe dengan cara ini
 (lihat [docs/upstream/STATE.md](docs/upstream/STATE.md)). Di Sequoia site yang
 sama tetap ada. Set yang dikirim di repo ini dipotong oleh `tools/btd_sites.py`
-dari `bluetoothd` x86_64 Apple asli (macOS 15.7.9, 24G830) dan hanya
-mem-wildcard 4 byte displacement call, jadi ia cocok untuk seluruh keluarga
-15.8.x — byte yang berbeda antar build dibiarkan apa adanya di page. Memastikan
-dengan biner Anda sendiri cukup satu perintah; lihat
+dari `bluetoothd` **mesin ini sendiri**, macOS 15.8.3 (24H241)
+(SHA-256 `e87fe254…`): kedua site ketemu masing-masing sekali, hanya 4 byte
+displacement call yang di-wildcard, jadi ia juga berlaku untuk sisa keluarga
+15.8.x. Bukti dan perintah reproduksinya ada di
 [docs/SEQUOIA.md](docs/SEQUOIA.md).
 
 ## Apa yang tidak dikerjakan
@@ -86,15 +86,17 @@ mentransfer lewat Apple Wireless Direct Link; Bluetooth hanya membawa iklan yang
 membuat Mac muncul. Di mesin ini Wi-Fi adalah RTL8821CE yang dijalankan
 [AirPort_RTW88](https://github.com/xnoah222/Airport_RTW88) 2.0.1, yang kode
 AWDL/P2P-nya ada tetapi eksperimental dan bukan fitur yang didukung rilis itu.
-Tanpa `awdl0` yang hidup, Mac bisa muncul di iPhone tetapi transfernya tetap
-gagal. Cek saat mencoba AirDrop:
+Di mesin ini `awdl0` memang muncul (`IO80211VirtualInterfaceRole = AirLink`),
+jadi interfacenya bukan lagi penghalang — apakah ia benar-benar bisa sync dan
+mengangkut transfer, itu yang akan terlihat saat dicoba. Pantau saat mencoba:
 
 ```sh
-ifconfig awdl0            # harus ada dan up
+ifconfig awdl0            # di mesin ini: UP, RUNNING, role AirLink
 ```
 
 Kext ini tidak menambal, menjalankan, atau memalsukan AWDL. Kalau `awdl0` tidak
-ada, yang menghalangi adalah sisi Wi-Fi, bukan kext ini.
+ada atau diam saat percobaan, yang menghalangi adalah sisi Wi-Fi, bukan kext
+ini.
 
 Juga tidak:
 

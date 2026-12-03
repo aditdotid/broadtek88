@@ -72,12 +72,11 @@ not needed for AirDrop.
 
 Upstream measured AirDrop both ways and Handoff working on Tahoe with this
 approach (see [docs/upstream/STATE.md](docs/upstream/STATE.md)). On Sequoia the
-same sites exist. The set shipped in this repository was cut by
-`tools/btd_sites.py` from a real Apple x86_64 `bluetoothd` (macOS 15.7.9,
-24G830) and masks only the 4-byte call displacement, so it matches the whole
-15.8.x family — the byte that differs between builds is left as the page has
-it. Confirming it against your own binary is one command; see
-[docs/SEQUOIA.md](docs/SEQUOIA.md).
+same sites exist, and the set shipped here was cut by `tools/btd_sites.py` from
+**this machine's own** macOS 15.8.3 (24H241) `/usr/sbin/bluetoothd`
+(SHA-256 `e87fe254…`): both sites found once each, only the 4-byte call
+displacement masked, so it also covers the rest of the 15.8.x family. The
+evidence and the reproduction command are in [docs/SEQUOIA.md](docs/SEQUOIA.md).
 
 ## What this does not do
 
@@ -86,15 +85,17 @@ transfers over Apple Wireless Direct Link; Bluetooth only carries the
 advertisement that makes the Mac appear. On this machine Wi-Fi is a RTL8821CE
 driven by [AirPort_RTW88](https://github.com/xnoah222/Airport_RTW88) 2.0.1,
 whose AWDL/P2P code is present but experimental and not a supported feature of
-that release. With no working `awdl0`, the Mac may appear on the iPhone and the
-transfer still fails. Check it during an AirDrop attempt:
+that release. On this machine `awdl0` does come up (`IO80211VirtualInterfaceRole
+= AirLink`), so the interface is not the blocker any more — whether it can
+actually sync and carry a transfer is what an AirDrop attempt will show. Watch
+it while trying:
 
 ```sh
-ifconfig awdl0            # must exist and be up
+ifconfig awdl0            # this machine: UP, RUNNING, role AirLink
 ```
 
-This kext does not patch, drive or fake AWDL. If `awdl0` is missing, the Wi-Fi
-side is the blocker, not this kext.
+This kext does not patch, drive or fake AWDL. If `awdl0` is absent or idle
+during the attempt, the Wi-Fi side is the blocker, not this kext.
 
 It also does not:
 
