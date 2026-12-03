@@ -221,8 +221,17 @@ release: kext irk-install
 	@cp tools/irk_session.sh $(REL)/Helper/broadtek-irk-session
 	@cp tools/org.franciumos.broadtek.irk.plist $(REL)/Helper/
 	@cp tools/keychain_probe.entitlements $(REL)/Helper/keychain.entitlements
-	@cp dist/install.sh dist/uninstall.sh LICENSE $(REL)/
-	@chmod 755 $(REL)/install.sh $(REL)/uninstall.sh $(REL)/Helper/broadtek-irk-install $(REL)/Helper/broadtek-irk-session
+	@cp dist/install.sh dist/uninstall.sh LICENSE README.md README.id.md $(REL)/
+	@cp docs/INSTALL.md docs/SEQUOIA.md $(REL)/
+	@printf '%s\n' 'BroadTek $(VERSION)' '' \
+	  '  efi/install.sh            put the kext in your OpenCore EFI (start here)' \
+	  '  install.sh                optional: Apple Watch key helper (not needed for AirDrop)' \
+	  '  INSTALL.md, SEQUOIA.md    what to check, and what the patches are' \
+	  > $(REL)/START-HERE.txt
+	@mkdir -p $(REL)/efi
+	@cp efi/install.sh efi/uninstall.sh efi/configure.py efi/find_efi.sh $(REL)/efi/
+	@chmod 755 $(REL)/install.sh $(REL)/uninstall.sh $(REL)/Helper/broadtek-irk-install \
+	           $(REL)/Helper/broadtek-irk-session $(REL)/efi/install.sh $(REL)/efi/uninstall.sh
 	@! LC_ALL=C grep -r -a -l -i "/Users/" $(REL) || { echo "a build path leaked into the release" >&2; exit 1; }
 	@cd $(OUT) && COPYFILE_DISABLE=1 zip -q -r -X BroadTek-$(VERSION).zip BroadTek-$(VERSION)
 	@echo "  ZIP  $(REL).zip"
